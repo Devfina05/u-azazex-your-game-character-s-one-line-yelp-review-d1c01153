@@ -67,7 +67,39 @@ def write_entry(entry: str, destination: Path) -> None:
     destination.write_text(entry, encoding="utf-8")
 
 
+def verify() -> int:
+    """Self-checks: rebuild the entry and assert every gate rule holds."""
+    checks: list[tuple[str, bool]] = []
+    entry = build_entry()
+    checks.append(("entry is deterministic", entry == build_entry()))
+    checks.append(("validation passes", validate(entry) == []))
+    checks.append(("within 1-199 chars", 1 <= len(entry) <= 199))
+    checks.append(("single line", "\n" not in entry and "\r" not in entry))
+    checks.append(("opens with star rating", entry[:2] == "★★"))
+    checks.append(("mentions the potions", "99 potions" in entry))
+    checks.append(("utf-8 round-trip", entry.encode("utf-8").decode("utf-8") == entry))
+    # Writing to a scratch location must reproduce the entry byte-for-byte.
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        scratch = Path(tmp) / "nested" / "entry.txt"
+        write_entry(entry, scratch)
+        checks.append(
+            ("write/read byte-identical", scratch.read_bytes() == entry.encode("utf-8"))
+        )
+    failed = [name for name, ok in checks if not ok]
+    for name, ok in checks:
+        print(f"{'ok' if ok else 'FAIL'}: {name}")
+    if failed:
+        print(f"FAIL ({len(failed)} check(s) failed)")
+        return 1
+    print(f"PASS ({len(checks)} checks, {len(entry)} chars)")
+    return 0
+
+
 def main(argv: list[str]) -> int:
+    if "--verify" in argv:
+        return verify()
     entry = build_entry()
     problems = validate(entry)
     if problems:
